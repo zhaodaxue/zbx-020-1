@@ -12,7 +12,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY scan.py .
+COPY scan.py scan_core.py .
 
 RUN mkdir -p /data /output
 

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>中药饮片配伍禁忌复核台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top-bar">
+    <h1>中药饮片配伍禁忌复核台</h1>
+    <div class="actions">
+      <button id="btn-scan" class="btn primary">开始扫描</button>
+      <button id="btn-export" class="btn" disabled>导出报告</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="file-panel">
+      <div class="file-card">
+        <div class="file-card-header">
+          <h2>处方清单</h2>
+          <div class="file-card-tools">
+            <label class="btn small">
+              选择本地文件
+              <input type="file" id="file-prescription" accept=".txt,.tsv" hidden>
+            </label>
+            <button class="btn small" id="btn-load-example-prescription">载入内置示例</button>
+          </div>
+        </div>
+        <div class="file-meta" id="prescription-meta">未载入文件</div>
+        <textarea id="textarea-prescription" placeholder="每行格式：序号&#9;饮片名称（Tab 分隔）&#10;示例：&#10;1&#9;甘草&#10;2&#9;甘遂"></textarea>
+        <div class="error-box" id="error-prescription" hidden></div>
+      </div>
+
+      <div class="file-card">
+        <div class="file-card-header">
+          <h2>禁忌规则表</h2>
+          <div class="file-card-tools">
+            <label class="btn small">
+              选择本地文件
+              <input type="file" id="file-rules" accept=".txt,.tsv" hidden>
+            </label>
+            <button class="btn small" id="btn-load-example-rules">载入内置示例</button>
+          </div>
+        </div>
+        <div class="file-meta" id="rules-meta">未载入文件</div>
+        <textarea id="textarea-rules" placeholder="每行格式：饮片甲&#9;饮片乙&#9;禁忌类型（Tab 分隔）&#10;示例：&#10;甘草&#9;甘遂&#9;十八反"></textarea>
+        <div class="error-box" id="error-rules" hidden></div>
+      </div>
+    </section>
+
+    <section class="result-panel" id="result-panel" hidden>
+      <div class="result-card" id="card-violations">
+        <div class="result-card-header">
+          <h2>一、触犯的配伍禁忌 <span class="count-badge" id="count-violations">0</span></h2>
+          <div class="filter-bar">
+            <label><input type="radio" name="violation-filter" value="all" checked> 全部</label>
+            <label><input type="radio" name="violation-filter" value="十八反"> 十八反</label>
+            <label><input type="radio" name="violation-filter" value="十九畏"> 十九畏</label>
+          </div>
+        </div>
+        <div class="related-herbs" id="related-herbs" hidden>
+          <span class="related-label">相关饮片触发的禁忌对：</span>
+          <div id="related-violations"></div>
+        </div>
+        <div class="result-body" id="body-violations"></div>
+      </div>
+
+      <div class="result-card" id="card-only-prescription">
+        <div class="result-card-header">
+          <h2>二、处方中未出现在规则表的饮片 <span class="count-badge" id="count-only-prescription">0</span></h2>
+        </div>
+        <div class="result-body" id="body-only-prescription"></div>
+      </div>
+
+      <div class="result-card" id="card-only-rules">
+        <div class="result-card-header">
+          <h2>三、规则表中未在处方出现的饮片 <span class="count-badge" id="count-only-rules">0</span></h2>
+        </div>
+        <div class="result-body" id="body-only-rules"></div>
+      </div>
+    </section>
+
+    <div class="summary-bar" id="summary-bar" hidden>
+      <span>处方饮片总数：<strong id="stat-prescription">0</strong></span>
+      <span>禁忌规则总数：<strong id="stat-rules">0</strong></span>
+      <span>触犯禁忌：<strong id="stat-violations">0</strong></span>
+    </div>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
