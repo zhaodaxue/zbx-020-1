@@ -8,6 +8,7 @@
     filter: 'all',
     highlightedHerbs: new Set(),
     highlightedViolationIdx: null,
+    lastClickedHerbIdx: null,
   };
 
   function readFileAsText(file) {
@@ -118,6 +119,7 @@
     state.scanResult = data.data;
     state.highlightedHerbs.clear();
     state.highlightedViolationIdx = null;
+    state.lastClickedHerbIdx = null;
     state.filter = 'all';
     document.querySelector('input[name="violation-filter"][value="all"]').checked = true;
 
@@ -130,6 +132,7 @@
   function renderAll() {
     if (!state.scanResult) return;
     renderStats();
+    renderHerbOverview();
     renderViolations();
     renderOnlyInPrescription();
     renderOnlyInRules();
@@ -140,6 +143,93 @@
     $('stat-prescription').textContent = r.prescription_total;
     $('stat-rules').textContent = r.rules_total;
     $('stat-violations').textContent = r.violations_total;
+  }
+
+  function getHerbStatus(item) {
+    const r = state.scanResult;
+    const inViolationSet = new Set(r.herbs_in_violations);
+    const onlyInPrescriptionSet = new Set(r.only_in_prescription.map((h) => h.name));
+    if (inViolationSet.has(item.name)) {
+      return 'violation';
+    }
+    if (onlyInPrescriptionSet.has(item.name)) {
+      return 'missing';
+    }
+    return 'safe';
+  }
+
+  function countHerbVisibleViolations(item) {
+    const r = state.scanResult;
+    const k = herbKey(item.serial, item.name);
+    const vs = r.herb_violations_map[k] || [];
+    return vs.filter(isViolationVisible).length;
+  }
+
+  function countHerbTotalViolations(item) {
+    const r = state.scanResult;
+    const k = herbKey(item.serial, item.name);
+    const vs = r.herb_violations_map[k] || [];
+    return vs.length;
+  }
+
+  function renderHerbOverview() {
+    const r = state.scanResult;
+    const body = $('body-herb-overview');
+    const list = r.prescription;
+
+    $('count-herb-overview').textContent = list.length;
+
+    if (list.length === 0) {
+      body.innerHTML = `<div class="empty-state">处方为空。</div>`;
+      return;
+    }
+
+    let totalHidden = 0;
+    const selectedHerbs = Array.from(state.highlightedHerbs);
+    selectedHerbs.forEach((k) => {
+      const parts = k.split('|');
+      const serial = parts[0];
+      const name = parts.slice(1).join('|');
+      const item = list.find((h) => h.serial === serial && h.name === name);
+      if (item) {
+        const total = countHerbTotalViolations(item);
+        const visible = countHerbVisibleViolations(item);
+        totalHidden += total - visible;
+      }
+    });
+
+    const tipBox = $('overview-filter-tip');
+    if (state.filter !== 'all' && selectedHerbs.length > 0 && totalHidden > 0) {
+      tipBox.hidden = false;
+      tipBox.textContent = `当前筛选下不可见 ${totalHidden} 条相关禁忌`;
+    } else {
+      tipBox.hidden = true;
+      tipBox.textContent = '';
+    }
+
+    body.innerHTML = `<div class="herb-badges">${list
+      .map((item, idx) => {
+        const k = herbKey(item.serial, item.name);
+        const status = getHerbStatus(item);
+        const selected = state.highlightedHerbs.has(k);
+        const total = countHerbTotalViolations(item);
+        const badgeCount = total > 0 ? `<span class="badge-count">${total}</span>` : '';
+        return `<button type="button" class="herb-badge ${status}${selected ? ' selected' : ''}"
+          data-herb-key="${escapeHtml(k)}" data-herb-idx="${idx}" title="${escapeHtml(item.name)}">
+          <span class="herb-badge-serial">${escapeHtml(item.serial)}</span>
+          <span class="herb-badge-name">${escapeHtml(item.name)}</span>
+          ${badgeCount}
+        </button>`;
+      })
+      .join('')}</div>`;
+
+    body.querySelectorAll('button.herb-badge').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const k = btn.getAttribute('data-herb-key');
+        const idx = parseInt(btn.getAttribute('data-herb-idx'), 10);
+        toggleHerbHighlight(k, idx, e.shiftKey);
+      });
+    });
   }
 
   function herbKey(serial, name) {
@@ -300,15 +390,42 @@
     });
   }
 
-  function toggleHerbHighlight(key) {
-    if (state.highlightedHerbs.has(key)) {
-      state.highlightedHerbs.delete(key);
+  function toggleHerbHighlight(key, idx, shiftPressed) {
+    if (idx === undefined) idx = null;
+    if (shiftPressed === undefined) shiftPressed = false;
+    const list = state.scanResult.prescription;
+
+    if (shiftPressed && state.lastClickedHerbIdx !== null && idx !== null) {
+      const start = Math.min(state.lastClickedHerbIdx, idx);
+      const end = Math.max(state.lastClickedHerbIdx, idx);
+      const rangeKeys = [];
+      for (let i = start; i <= end; i++) {
+        const item = list[i];
+        if (item) {
+          rangeKeys.push(herbKey(item.serial, item.name));
+        }
+      }
+      const allInRange = rangeKeys.every((k) => state.highlightedHerbs.has(k));
+      rangeKeys.forEach((k) => {
+        if (allInRange) {
+          state.highlightedHerbs.delete(k);
+        } else {
+          state.highlightedHerbs.add(k);
+        }
+      });
     } else {
-      state.highlightedHerbs.add(key);
+      if (state.highlightedHerbs.has(key)) {
+        state.highlightedHerbs.delete(key);
+      } else {
+        state.highlightedHerbs.add(key);
+      }
+      state.lastClickedHerbIdx = idx;
     }
+
     if (state.highlightedHerbs.size === 0) {
       state.highlightedViolationIdx = null;
     }
+    renderHerbOverview();
     renderViolations();
     renderOnlyInPrescription();
     renderOnlyInRules();
@@ -318,18 +435,25 @@
     if (state.highlightedViolationIdx === idx) {
       state.highlightedViolationIdx = null;
       state.highlightedHerbs.clear();
+      state.lastClickedHerbIdx = null;
     } else {
       state.highlightedViolationIdx = idx;
       const v = state.scanResult.violations[idx];
       state.highlightedHerbs.clear();
       state.highlightedHerbs.add(herbKey(v.serial_a, v.herb_a));
       state.highlightedHerbs.add(herbKey(v.serial_b, v.herb_b));
+      const list = state.scanResult.prescription;
+      const foundIdx = list.findIndex(
+        (h) => h.serial === v.serial_a && h.name === v.herb_a
+      );
+      state.lastClickedHerbIdx = foundIdx >= 0 ? foundIdx : null;
     }
     renderAll();
   }
 
   function applyFilter(value) {
     state.filter = value;
+    renderHerbOverview();
     renderViolations();
   }
 
